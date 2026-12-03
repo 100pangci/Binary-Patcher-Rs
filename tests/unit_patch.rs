@@ -71,7 +71,7 @@ fn test_applied_marker_is_found_and_removed() {
     std::fs::write(patch_dir.join("manifest.json"), "{}").unwrap();
 
     let marker = write_applied_marker(root.path(), &patch_dir).unwrap();
-    assert!(!marker.apply_id.is_empty());
+    assert_ne!(marker.apply_id, "");
     assert_eq!(marker.patch_dir, "Patch_v1.4.0");
 
     let latest = latest_applied_patch(root.path()).unwrap().unwrap();
