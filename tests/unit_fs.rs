@@ -18,7 +18,7 @@ fn test_iter_files() {
 fn test_empty_directory() {
     let dir = tempfile::tempdir().unwrap();
     let files: Vec<_> = binary_patcher::fs::iter_files(dir.path()).collect();
-    assert!(files.is_empty());
+    assert_eq!(files, [] as [std::path::PathBuf; 0]);
 }
 
 #[test]
