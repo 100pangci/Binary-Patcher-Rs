@@ -107,7 +107,7 @@ pub fn rollback_bundle_at(base_dir: &Path, patch_dir: &Path) -> anyhow::Result<(
                 if restore_backup_copy(&source_path, base_dir, &backup_root)? {
                     restored_count += 1;
                 } else {
-                    println!("{}", t!("rollback.skip-no-backup"));
+                    require_original(&source_path, &item.old_sha256)?;
                 }
             }
 
@@ -126,7 +126,7 @@ pub fn rollback_bundle_at(base_dir: &Path, patch_dir: &Path) -> anyhow::Result<(
             if restore_backup_copy(&target_path, base_dir, &backup_root)? {
                 restored_count += 1;
             } else {
-                println!("{}", t!("rollback.skip-no-backup"));
+                require_original(&target_path, &item.old_sha256)?;
             }
         }
     }
@@ -137,7 +137,7 @@ pub fn rollback_bundle_at(base_dir: &Path, patch_dir: &Path) -> anyhow::Result<(
         if restore_backup_copy(&target_path, base_dir, &backup_root)? {
             restored_count += 1;
         } else {
-            println!("{}", t!("rollback.skip-no-backup"));
+            require_original(&target_path, &item.old_sha256)?;
         }
     }
 
@@ -238,12 +238,16 @@ fn preflight_rollback_state(
         } else {
             &[item.new_sha256.as_str(), item.old_sha256.as_str()]
         };
+        if !item.is_renamed() {
+            verify_original(&target_path, base_dir, backup_root, &item.old_sha256)?;
+        }
         if !rollback_state_allowed(&target_path, allowed, base_dir, backup_root)? {
             anyhow::bail!("{}", t!("rollback.preflight-changed", item.path));
         }
         if item.is_renamed() && item.delete_source {
             let source_path = resolve_safe_path(base_dir, item.old_relative_path())?;
             let allowed = [item.old_sha256.as_str()];
+            verify_original(&source_path, base_dir, backup_root, &item.old_sha256)?;
             if !rollback_state_allowed(&source_path, &allowed, base_dir, backup_root)? {
                 anyhow::bail!(
                     "{}",
@@ -264,6 +268,7 @@ fn preflight_rollback_state(
     for item in &manifest.deleted {
         let target_path = resolve_safe_path(base_dir, &item.path)?;
         let allowed = [item.old_sha256.as_str()];
+        verify_original(&target_path, base_dir, backup_root, &item.old_sha256)?;
         if !rollback_state_allowed(&target_path, &allowed, base_dir, backup_root)? {
             anyhow::bail!("{}", t!("rollback.preflight-deleted", item.path));
         }
@@ -297,4 +302,40 @@ fn rollback_state_allowed(
         return Ok(sha256_of_file(&backup_path)? == current_hash);
     }
     Ok(false)
+}
+
+fn require_original(path: &Path, expected: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        sha256_of_file(path)? == expected,
+        "Original content required for rollback: {}",
+        path.display()
+    );
+    Ok(())
+}
+
+fn verify_original(
+    target: &Path,
+    base_dir: &Path,
+    backup_root: &Path,
+    expected: &str,
+) -> anyhow::Result<()> {
+    let backup = find_backup(target, base_dir, backup_root)?;
+    require_original(backup.as_deref().unwrap_or(target), expected)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_backup_requires_already_restored_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("game.dat");
+        let backups = dir.path().join("backups");
+        std::fs::write(&target, b"original").unwrap();
+        let expected = sha256_of_file(&target).unwrap();
+        assert!(verify_original(&target, dir.path(), &backups, &expected).is_ok());
+        std::fs::write(&target, b"patched").unwrap();
+        assert!(verify_original(&target, dir.path(), &backups, &expected).is_err());
+    }
 }
