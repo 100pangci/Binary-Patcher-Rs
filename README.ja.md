@@ -1,11 +1,19 @@
 # Binary Patcher
 
-[中文](README.md) | [English](README.en.md)
+<a name="project-top"></a>
+
+<p align="center"><img src=".github/readme-banner.svg" width="100%" alt="Developer tools / Rust — Ship only the difference"></p>
+
+<p align="center"><a href="README.en.md">English</a> · <a href="README.md">简体中文</a> · <strong>日本語</strong></p>
+
+<p align="center"><a href="#guide-3">インストール</a> &nbsp; · &nbsp; <a href="#guide-4">クイックスタート</a> &nbsp; · &nbsp; <a href="#guide-1">機能</a></p>
 
 ---
 
 バイナリパッチを作成・適用するためのツールです。ディレクトリ全体のパッチワークフローに対応しています。
 パッチエンジンには [HDiffPatch](https://github.com/sisong/HDiffPatch) を使用し、FFI 静的リンクで統合。ビルド時に自動的に C ライブラリをダウンロードしてコンパイルします。
+
+<a name="guide-1"></a>
 
 ## 機能
 
@@ -31,6 +39,8 @@
 | `apply_patch` | パッチバンドルをターゲットディレクトリに適用 |
 | `rollback_patch` | 適用済みのパッチバンドルをロールバック |
 
+<a name="guide-3"></a>
+
 ## インストール
 
 ### ソースからビルド
@@ -51,6 +61,8 @@ cargo build --release
 ```powershell
 .\scripts\build.ps1
 ```
+
+<a name="guide-4"></a>
 
 ## クイックスタート
 
@@ -369,3 +381,7 @@ cargo build --release
 
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) — バイナリ差分・パッチエンジン
 - オリジナルの [binary_patcher](https://github.com/100pangci/binary_patcher) Python プロジェクト
+
+---
+
+<p align="center"><a href="https://github.com/100pangci">100pangci</a> &nbsp; · &nbsp; <a href="#project-top">↑ Binary-Patcher-Rs</a></p>

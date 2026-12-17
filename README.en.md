@@ -1,11 +1,19 @@
 # Binary Patcher
 
-[中文](README.md) | [日本語](README.ja.md)
+<a name="project-top"></a>
+
+<p align="center"><img src=".github/readme-banner.svg" width="100%" alt="Developer tools / Rust — Ship only the difference"></p>
+
+<p align="center"><strong>English</strong> · <a href="README.md">简体中文</a> · <a href="README.ja.md">日本語</a></p>
+
+<p align="center"><a href="#guide-3">Installation</a> &nbsp; · &nbsp; <a href="#guide-4">Quick Start</a> &nbsp; · &nbsp; <a href="#guide-1">Features</a></p>
 
 ---
 
 A tool for creating and applying binary patches with full-directory workflow support.
 Powered by [HDiffPatch](https://github.com/sisong/HDiffPatch) via FFI static linking — the C library is downloaded and compiled automatically at build time.
+
+<a name="guide-1"></a>
 
 ## Features
 
@@ -31,6 +39,8 @@ Powered by [HDiffPatch](https://github.com/sisong/HDiffPatch) via FFI static lin
 | `apply_patch` | Apply a patch bundle to a target directory |
 | `rollback_patch` | Roll back a previously applied patch bundle |
 
+<a name="guide-3"></a>
+
 ## Installation
 
 ### Build from source
@@ -51,6 +61,8 @@ Run `scripts/build.ps1` to build and package into `Releases/binary_patcher_toolk
 ```powershell
 .\scripts\build.ps1
 ```
+
+<a name="guide-4"></a>
 
 ## Quick Start
 
@@ -386,3 +398,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE).
 
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) — the binary diff / patch engine
 - The original [binary_patcher](https://github.com/100pangci/binary_patcher) Python project
+
+---
+
+<p align="center"><a href="https://github.com/100pangci">100pangci</a> &nbsp; · &nbsp; <a href="#project-top">↑ Binary-Patcher-Rs</a></p>

@@ -1,11 +1,19 @@
 # Binary Patcher
 
-[English](README.en.md) | [日本語](README.ja.md)
+<a name="project-top"></a>
+
+<p align="center"><img src=".github/readme-banner.svg" width="100%" alt="Developer tools / Rust — Ship only the difference"></p>
+
+<p align="center"><a href="README.en.md">English</a> · <strong>简体中文</strong> · <a href="README.ja.md">日本語</a></p>
+
+<p align="center"><a href="#guide-3">安装</a> &nbsp; · &nbsp; <a href="#guide-4">快速开始</a> &nbsp; · &nbsp; <a href="#guide-1">功能</a></p>
 
 ---
 
 一个用于生成和应用二进制补丁的工具，支持整目录补丁工作流。
 底层补丁引擎使用 [HDiffPatch](https://github.com/sisong/HDiffPatch)，通过 FFI 静态链接 C 库，构建时自动下载编译。
+
+<a name="guide-1"></a>
 
 ## 功能
 
@@ -33,6 +41,8 @@
 | `apply_patch` | 将补丁包应用到目标目录 |
 | `rollback_patch` | 回滚已应用的补丁包 |
 
+<a name="guide-3"></a>
+
 ## 安装
 
 ### 从源码编译
@@ -52,6 +62,8 @@ cargo build --release
 ```powershell
 .\scripts\build.ps1
 ```
+
+<a name="guide-4"></a>
 
 ## 快速开始
 
@@ -406,3 +418,7 @@ cargo build --release
 
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) — 二进制差异/补丁引擎
 - 原 [binary_patcher](https://github.com/100pangci/binary_patcher) Python 项目
+
+---
+
+<p align="center"><a href="https://github.com/100pangci">100pangci</a> &nbsp; · &nbsp; <a href="#project-top">↑ Binary-Patcher-Rs</a></p>
