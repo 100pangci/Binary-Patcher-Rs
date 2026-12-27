@@ -22,7 +22,7 @@ Powered by [HDiffPatch](https://github.com/sisong/HDiffPatch) via FFI static lin
 - **File-name mappings** — declare `Old/A -> New/B` in an optional `file-map.json` to diff renamed files instead of delete + add
 - **One-click apply** — `apply_patch` reads the manifest, verifies SHA256, backs up originals, applies patches
 - **One-click rollback** — `rollback_patch` restores backups and removes added files
-- **Adaptive memory/streaming** — `--mode auto` tries in-memory first, auto-falls back to streaming per file on OOM
+- **Adaptive memory/streaming** — `--mode auto` streams a file pair when its combined size exceeds 1 GiB. Otherwise it starts in memory and retries in streaming mode if the diff engine reports an out-of-memory error.
 - **Low-memory streaming** — `--mode stream` forces file-stream mode for diff creation, reducing memory for large files
 - **Safety guarantees**:
   - Path traversal protection (`../` blocked)
@@ -46,12 +46,12 @@ Powered by [HDiffPatch](https://github.com/sisong/HDiffPatch) via FFI static lin
 ### Build from source
 
 ```sh
-git clone https://github.com/100pangci/binary_patcher.git
-cd binary_patcher
-cargo build --release
+git clone https://github.com/100pangci/Binary-Patcher-Rs.git
+cd Binary-Patcher-Rs
+cargo build --release --locked
 ```
 
-The build automatically downloads and statically links the HDiffPatch C library — no extra dependencies required.
+Use stable Rust and a C/C++ toolchain. The first build downloads HDiffPatch and zlib 1.3.1 into `target/.hdiffpatch-cache/` and compiles them into the binaries. Linux CI installs `build-essential` and `nasm`.
 The compiled binaries are located at `target/release/`.
 
 ### Packaging
@@ -61,6 +61,10 @@ Run `scripts/build.ps1` to build and package into `Releases/binary_patcher_toolk
 ```powershell
 .\scripts\build.ps1
 ```
+
+The Windows script removes existing `*.exe` files from `Releases/` before packaging. Keep unrelated programs elsewhere.
+
+[GitHub Releases](https://github.com/100pangci/Binary-Patcher-Rs/releases) · `binary_patcher_rs_toolkit_windows.zip` · `binary_patcher_rs_toolkit_linux.tar.gz` · `binary_patcher_rs_toolkit_macos.tar.gz`
 
 <a name="guide-4"></a>
 
@@ -99,6 +103,8 @@ The tool scans `Old/` and `New/`, computes SHA256 for every file, compares them,
 
 ### 2. Apply a patch bundle
 
+`apply_patch` lists direct `Patch_<name>/` directories containing `manifest.json`, even when only one matches. Enter `0` to cancel. If no named bundle is found it uses `Patch/`.
+
 ```
 old-version root/
 ├── apply_patch
@@ -127,6 +133,8 @@ The tool:
 ```
 
 Restores `*.backup_before_patch` backups and removes files that were added by the patch.
+
+Keep the selected bundle and its hidden files together. `rollback_patch` looks for the latest valid `.applied_patch.json` marker first. Without a marker it uses the same selection logic as `apply_patch`. Inside the chosen bundle, an interrupted apply is recovered from `.apply_journal.json` first. Otherwise rollback requires a valid marker and checks file state before restoring from `.backup_before_patch/`. Later edits can prevent rollback.
 
 ### 4. File-name mappings (rename-aware diff)
 
@@ -164,7 +172,6 @@ old file as deleted and the new file as added.
 
 > A mapping only designates an **unchanged diff base file**; the source is preserved by
 > default. This is a cross-name diff base mapping, not a destructive filesystem rename.
-> （文件映射只指定差分基础文件，源文件默认会保留，并不是破坏性的文件重命名。）
 
 The generated manifest entry looks like:
 
@@ -233,6 +240,14 @@ Other rules:
 
 ## CLI Reference
 
+All three tools accept `--lang en`, `--lang zh-CN` or `--lang ja`. Without an explicit language they check `BINARY_PATCHER_LANG` and then the system locale. `--lang-dir` points to a directory of `<language>.json` files for runtime messages. Help uses the embedded translations.
+
+Place `--mode`, `--format`, `--lang` and `--lang-dir` before the `binary_patcher` subcommand. `--mode` applies to bundles. Single-file `create` selects its mode automatically. Streaming always uses `fast`.
+
+```sh
+binary_patcher --lang en --mode stream bundle --base-dir . --patch-name v1.4.0
+```
+
 ### `binary_patcher`
 
 | Command | Description |
@@ -241,6 +256,7 @@ Other rules:
 | `create <old> <new> <patch>` | Create a single patch file from two files |
 | `apply <old> <patch> <output>` | Apply a single patch file |
 | `bundle --base-dir <path>` | Build a bundle using a specific workspace directory |
+| `--patch-name <name>` | Write a named bundle in workspace or `bundle` mode, e.g. `Patch_v1.4.0/` |
 | `--mode auto/stream/memory` | Diff mode: `auto` automatic (default), `stream` low-memory streaming, `memory` all-in-memory best quality |
 | `--format precise/fast` | Diff algorithm: `precise` suffix-string (smaller patch, default), `fast` hash-based (faster) |
 
@@ -248,7 +264,7 @@ Other rules:
 
 | Argument | Description |
 |----------|-------------|
-| `--base-dir <path>` | Root directory of the old version (must contain `Patch/`), defaults to `.` |
+| `--base-dir <path>` | Root directory of the old version (supports `Patch/` or `Patch_<name>/`), defaults to `.` |
 
 ```sh
 ./apply_patch
@@ -258,7 +274,7 @@ Other rules:
 
 | Argument | Description |
 |----------|-------------|
-| `--base-dir <path>` | Root directory of the old version (must contain `Patch/`), defaults to `.` |
+| `--base-dir <path>` | Root directory of the old version (supports `Patch/` or `Patch_<name>/`), defaults to `.` |
 
 ```sh
 ./rollback_patch
@@ -280,7 +296,7 @@ Other rules:
 ├── README.en.md             # English
 ├── README.ja.md             # 日本語
 ├── .github/workflows/
-│   ├── ci.yml               # CI: cargo check (Linux) + test (multi-platform)
+│   ├── ci.yml               # CI: fmt, clippy, check, test
 │   └── build.yml            # Release: build → package → GitHub Release
 ├── scripts/
 │   ├── build.ps1            # Windows one-click build + package
@@ -288,7 +304,10 @@ Other rules:
 ├── vendor/
 │   └── hdiffpatch-sys/      # HDiffPatch C/C++ wrapper code
 ├── Cargo.toml
+├── i18n/                    # Translation files
 ├── src/
+│   ├── i18n.rs              # Runtime language selection
+│   ├── patch.rs             # Named bundles and apply markers
 │   ├── lib.rs               # Library root, re-exports all modules
 │   ├── main.rs              # binary_patcher entry point
 │   ├── backup.rs            # File backup and restore
@@ -315,6 +334,7 @@ Other rules:
     ├── unit_fs.rs          # Filesystem traversal/mapping unit tests
     ├── unit_file_map.rs    # file-map.json loading/validation unit tests
     ├── unit_manifest.rs    # Manifest validation/loading unit tests
+    ├── unit_patch.rs       # Named bundle tests
     ├── unit_backup.rs      # Backup/restore unit tests
     ├── workflow.rs         # End-to-end integration tests
     └── workflow_mapping.rs # File-name mapping end-to-end integration tests
@@ -334,7 +354,7 @@ Other rules:
 
 ### Prerequisites
 
-- Rust 2024 edition (MSRV 1.85+)
+- Rust stable (edition 2024)
 
 ### Commands
 
@@ -368,8 +388,8 @@ This project uses GitHub Actions:
 
 | Workflow | Trigger | Contents |
 |----------|---------|----------|
-| **CI** | push / PR | `cargo check` (Linux) + `cargo test` (Windows / Linux / macOS) |
-| **Build & Release** | tag `v*` / manual | `cargo build --release` → download HDiffPatch tools → package → publish to GitHub Release |
+| **CI** | branch push / PR to `main` | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo check --all-targets` (Linux), `cargo test` (Windows / Linux / macOS) |
+| **Build & Release** | tag `v*` / manual | Package all three binaries as artifacts. Only `v*` tags publish a release. |
 
 ### TODO
 
@@ -397,7 +417,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE).
 ## Acknowledgements
 
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) — the binary diff / patch engine
-- The original [binary_patcher](https://github.com/100pangci/binary_patcher) Python project
+- The original [binary_patcher](https://github.com/100pangci/Binary-Patcher) Python project
 
 ---
 

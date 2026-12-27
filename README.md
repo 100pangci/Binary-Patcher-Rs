@@ -24,7 +24,7 @@
 - **补丁选择** — `apply_patch` 检测多个命名补丁后引导选择，避免误应用错误版本
 - **一键应用** — `apply_patch` 读取清单、校验 SHA256、备份原文件、执行补丁
 - **可追踪回滚** — 应用成功后写入应用标识，`rollback_patch` 自动定位最近一次应用的补丁；回滚完成后删除标识
-- **自适应内存/流式** — `--mode auto` 优先内存模式，OOM 时按文件自动回退流式
+- **自适应内存/流式** — `--mode auto` 自动模式逐对判断：新旧文件合计超过 1 GiB 时直接走流式，其余先用内存模式，差分引擎返回 OOM 时再尝试流式
 - **低内存流式** — `--mode stream` 强制流式模式，降低内存占用，适合大文件或内存受限环境
 - **安全保障**：
   - 路径穿越防护（拒绝 `../` 逃逸）
@@ -48,12 +48,12 @@
 ### 从源码编译
 
 ```sh
-git clone https://github.com/100pangci/binary_patcher.git
-cd binary_patcher
-cargo build --release
+git clone https://github.com/100pangci/Binary-Patcher-Rs.git
+cd Binary-Patcher-Rs
+cargo build --release --locked
 ```
 
-编译自动下载 HDiffPatch C 库并静态链接，无需额外依赖。可执行文件位于 `target/release/`。
+需要 Rust stable 和 C/C++ 编译器。首次构建会下载 HDiffPatch 和 zlib 1.3.1 源码，缓存在 `target/.hdiffpatch-cache/`，然后静态编译。Linux CI 安装了 `build-essential` 与 `nasm`。可执行文件位于 `target/release/`。
 
 ### 预编译包
 
@@ -62,6 +62,10 @@ cargo build --release
 ```powershell
 .\scripts\build.ps1
 ```
+
+Windows 脚本在打包前会清理 `Releases/` 下已有的 `*.exe`，请勿在此目录存放其他程序。
+
+[GitHub Releases](https://github.com/100pangci/Binary-Patcher-Rs/releases) · `binary_patcher_rs_toolkit_windows.zip` · `binary_patcher_rs_toolkit_linux.tar.gz` · `binary_patcher_rs_toolkit_macos.tar.gz`
 
 <a name="guide-4"></a>
 
@@ -163,6 +167,8 @@ binary_patcher bundle --base-dir . --patch-name v1.4.0
 
 恢复 `*.backup_before_patch` 备份文件，删除补丁新增的文件。
 
+即使只有一个有效命名补丁也会出现选择菜单。请保留补丁目录及其隐藏文件。备份保存在补丁目录的 `.backup_before_patch/`。选定补丁后，若有 `.apply_journal.json`，优先按日志恢复。没有日志时需要有效的 `.applied_patch.json`，并会先核对当前文件状态。若应用后又手动修改了文件，回滚可能被拒绝。
+
 ### 4. 文件名映射（rename-aware diff）
 
 当同一个逻辑文件在旧版本和新版本中使用不同的文件名或扩展名时，默认行为会把它们识别为
@@ -250,6 +256,14 @@ file-map.json
 
 ## CLI 参考
 
+三个程序都接受 `--lang en`、`--lang zh-CN` 或 `--lang ja`。未指定时依次检查 `BINARY_PATCHER_LANG` 和系统语言。`--lang-dir` 可指定存放 `<语言代码>.json` 的目录，帮助文案使用内置翻译。
+
+`binary_patcher` 的 `--mode`、`--format`、`--lang`、`--lang-dir` 应放在子命令之前。`--mode` 控制整目录打包，单文件 `create` 总是自动选模式。流式差分强制使用 `fast`。
+
+```sh
+binary_patcher --lang en --mode stream bundle --base-dir . --patch-name v1.4.0
+```
+
 ### `binary_patcher`
 
 | 命令 | 说明 |
@@ -290,7 +304,7 @@ file-map.json
 ├── README.en.md             # English
 ├── README.ja.md             # 日本語
 ├── .github/workflows/
-│   ├── ci.yml               # CI: cargo check（Linux）+ test（多平台）
+│   ├── ci.yml               # CI: fmt, clippy, check, test
 │   └── build.yml            # Release: 构建 → 打包 → GitHub Release
 ├── scripts/
 │   ├── build.ps1            # Windows 一键构建 + 打包
@@ -298,7 +312,9 @@ file-map.json
 ├── vendor/
 │   └── hdiffpatch-sys/      # HDiffPatch C/C++ 包装代码
 ├── Cargo.toml               # 含 [lints] 配置（clippy/rustc 检查）
+├── i18n/                    # 语言资源
 ├── src/
+│   ├── i18n.rs              # 运行时语言选择
 │   ├── lib.rs               # 库入口，公开所有模块
 │   ├── main.rs              # binary_patcher 入口
 │   ├── backup.rs            # 文件备份与恢复
@@ -350,7 +366,7 @@ file-map.json
 
 ### 环境要求
 
-- Rust 2024 edition（最低支持 1.85+）
+- Rust stable (edition 2024)
 
 ### 常用命令
 
@@ -379,7 +395,7 @@ cargo build --release
 
 脚本自动：
 1. `cargo build --release` 编译三个二进制文件（构建时自动下载编译 HDiffPatch C 库）
-2. 将可执行文件及 HDiffPatch 工具收集到 `Releases/binary_patcher_toolkit.zip`
+2. 将三个可执行文件打包到 `Releases/binary_patcher_toolkit.zip`
 
 ### CI / CD
 
@@ -387,8 +403,8 @@ cargo build --release
 
 | 工作流 | 触发条件 | 内容 |
 |--------|---------|------|
-| **CI** | push / PR | `cargo check`（Linux）+ `cargo test`（Windows / Linux / macOS） |
-| **Build & Release** | tag `v*` / 手动 | `cargo build --release` → 下载 HDiffPatch 工具 → 打包 → 发布到 GitHub Release |
+| **CI** | 分支推送 / 目标为 `main` 的 PR | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo check --all-targets` (Linux), `cargo test` (Windows / Linux / macOS) |
+| **Build & Release** | tag `v*` / 手动 | 打包三个可执行文件并上传 Artifacts。仅 `v*` 标签触发发布 |
 
 ### TODO
 
@@ -417,7 +433,7 @@ cargo build --release
 ## 致谢
 
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) — 二进制差异/补丁引擎
-- 原 [binary_patcher](https://github.com/100pangci/binary_patcher) Python 项目
+- 原 [binary_patcher](https://github.com/100pangci/Binary-Patcher) Python 项目
 
 ---
 
