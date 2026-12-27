@@ -22,7 +22,7 @@
 - **ファイル名マッピング** — 任意の `file-map.json` で `Old/A -> New/B` を明示し、リネームされたファイルを削除 + 追加ではなく差分として扱う
 - **ワンクリック適用** — `apply_patch` がマニフェストを読み取り、SHA256 検証、バックアップ、パッチ適用を実行
 - **ワンクリックロールバック** — `rollback_patch` がバックアップを復元し、追加されたファイルを削除
-- **適応型メモリ/ストリーミング** — `--mode auto` はメモリ優先、OOM 時にファイル単位で自動ストリーミングに切替
+- **適応型メモリ/ストリーミング** — `--mode auto` 新旧ファイルの合計が 1 GiB を超える場合は最初からストリーミングを使います。それ以外はメモリ上で差分を作成し、差分エンジンがメモリ不足を返した場合にストリーミングで再試行します。
 - **低メモリストリーミング** — `--mode stream` でファイルストリームモードを強制、大容量ファイル向けにメモリ使用量を削減
 - **安全保証**：
   - パストラバーサル対策（`../` を拒否）
@@ -46,12 +46,12 @@
 ### ソースからビルド
 
 ```sh
-git clone https://github.com/100pangci/binary_patcher.git
-cd binary_patcher
-cargo build --release
+git clone https://github.com/100pangci/Binary-Patcher-Rs.git
+cd Binary-Patcher-Rs
+cargo build --release --locked
 ```
 
-ビルド時に HDiffPatch C ライブラリを自動ダウンロードし静的リンクします。追加の依存関係は不要です。
+Rust の stable 版と C/C++ コンパイラが必要です。初回ビルド時に HDiffPatch と zlib 1.3.1 のソースを `target/.hdiffpatch-cache/` に取得し、静的にリンクします。Linux の CI では `build-essential` と `nasm` を使用します。
 コンパイルされたバイナリは `target/release/` に配置されます。
 
 ### パッケージ
@@ -61,6 +61,10 @@ cargo build --release
 ```powershell
 .\scripts\build.ps1
 ```
+
+Windows 用スクリプトはパッケージ作成前に `Releases/` 内の既存の `*.exe` を削除します。他のプログラムは別の場所に置いてください。
+
+[GitHub Releases](https://github.com/100pangci/Binary-Patcher-Rs/releases) · `binary_patcher_rs_toolkit_windows.zip` · `binary_patcher_rs_toolkit_linux.tar.gz` · `binary_patcher_rs_toolkit_macos.tar.gz`
 
 <a name="guide-4"></a>
 
@@ -99,6 +103,8 @@ binary_patcher
 
 ### 2. パッチバンドルを適用
 
+`apply_patch` は直下の `Patch_<名前>/` に `manifest.json` があれば、候補が 1 つでも選択メニューを表示します。`0` でキャンセルできます。候補がないときは `Patch/` を使います。
+
 ```
 旧バージョンのルート/
 ├── apply_patch
@@ -127,6 +133,8 @@ binary_patcher
 ```
 
 `*.backup_before_patch` バックアップを復元し、パッチで追加されたファイルを削除します。
+
+適用したバンドルは隠しファイルも含めて保管してください。`rollback_patch` は最新の有効な `.applied_patch.json` を探し、見つからなければ `apply_patch` と同じ方法でバンドルを選択します。選択したバンドルに `.apply_journal.json` があれば、まずその記録に従って復旧します。記録がなければ有効な適用マーカーとファイルの事前検査が必要です。バックアップは `.backup_before_patch/` に保存されます。適用後にファイルを編集するとロールバックできない場合があります。
 
 ### 4. ファイル名マッピング（rename-aware diff）
 
@@ -216,6 +224,14 @@ file-map.json
 
 ## CLI リファレンス
 
+3 つのコマンドすべてで `--lang en`、`--lang zh-CN`、`--lang ja` が使えます。省略時は `BINARY_PATCHER_LANG`、システムの言語設定の順に確認します。`--lang-dir` には実行時のメッセージ用に `<言語コード>.json` を置いたディレクトリを指定できます。ヘルプは組み込みの翻訳を使います。
+
+`binary_patcher` の `--mode`、`--format`、`--lang`、`--lang-dir` はサブコマンドの前に指定します。`--mode` が有効なのはディレクトリ単位の処理です。単一ファイルの `create` は常に自動選択で、ストリーミング時は `fast` が使われます。
+
+```sh
+binary_patcher --lang en --mode stream bundle --base-dir . --patch-name v1.4.0
+```
+
 ### `binary_patcher`
 
 | コマンド | 説明 |
@@ -224,6 +240,7 @@ file-map.json
 | `create <旧> <新> <パッチ>` | 2 つのファイルから単一のパッチファイルを作成 |
 | `apply <旧> <パッチ> <出力>` | 単一のパッチファイルを適用 |
 | `bundle --base-dir <パス>` | 指定したワークスペースディレクトリでバンドルを生成 |
+| `--patch-name <名前>` | サブコマンドなしのワークスペースモードまたは `bundle` で `Patch_v1.4.0/` などの名前付きバンドルを作成 |
 | `--mode auto/stream/memory` | 差分モード：`auto` 自動選択（デフォルト）、`stream` 低メモリストリーミング、`memory` 全メモリ高品質 |
 | `--format precise/fast` | 差分アルゴリズム：`precise` suffix-string（パッチ小、デフォルト）、`fast` hash（高速） |
 
@@ -231,7 +248,7 @@ file-map.json
 
 | 引数 | 説明 |
 |------|------|
-| `--base-dir <パス>` | 旧バージョンのルートディレクトリ（`Patch/` を含む必要あり）、デフォルトは `.` |
+| `--base-dir <パス>` | 旧バージョンのルートディレクトリ（`Patch/` または `Patch_<名前>/` に対応）、デフォルトは `.` |
 
 ```sh
 ./apply_patch
@@ -241,7 +258,7 @@ file-map.json
 
 | 引数 | 説明 |
 |------|------|
-| `--base-dir <パス>` | 旧バージョンのルートディレクトリ（`Patch/` を含む必要あり）、デフォルトは `.` |
+| `--base-dir <パス>` | 旧バージョンのルートディレクトリ（`Patch/` または `Patch_<名前>/` に対応）、デフォルトは `.` |
 
 ```sh
 ./rollback_patch
@@ -263,7 +280,7 @@ file-map.json
 ├── README.en.md             # English
 ├── README.ja.md             # 日本語
 ├── .github/workflows/
-│   ├── ci.yml               # CI: cargo check（Linux）+ test（マルチプラットフォーム）
+│   ├── ci.yml               # CI: fmt, clippy, check, test
 │   └── build.yml            # Release: ビルド → パッケージ → GitHub Release
 ├── scripts/
 │   ├── build.ps1            # Windows ワンクリックビルド + パッケージ
@@ -271,7 +288,10 @@ file-map.json
 ├── vendor/
 │   └── hdiffpatch-sys/      # HDiffPatch C/C++ ラッパーコード
 ├── Cargo.toml
+├── i18n/                    # 翻訳リソース
 ├── src/
+│   ├── i18n.rs              # 実行時の言語選択
+│   ├── patch.rs             # 名前付きバンドルと適用マーカー
 │   ├── lib.rs               # ライブラリルート、全モジュールを公開
 │   ├── main.rs              # binary_patcher エントリポイント
 │   ├── backup.rs            # ファイルバックアップと復元
@@ -298,6 +318,7 @@ file-map.json
     ├── unit_fs.rs          # ファイルシステム走査・マッピングユニットテスト
     ├── unit_file_map.rs    # file-map.json ロード・検証ユニットテスト
     ├── unit_manifest.rs    # マニフェスト検証・ロードユニットテスト
+    ├── unit_patch.rs       # 名前付きバンドルのテスト
     ├── unit_backup.rs      # バックアップ・復元ユニットテスト
     ├── workflow.rs         # エンドツーエンド統合テスト
     └── workflow_mapping.rs # ファイル名マッピングのエンドツーエンド統合テスト
@@ -317,7 +338,7 @@ file-map.json
 
 ### 環境要件
 
-- Rust 2024 edition（MSRV 1.85+）
+- Rust stable (edition 2024)
 
 ### コマンド
 
@@ -351,8 +372,8 @@ cargo build --release
 
 | ワークフロー | トリガー | 内容 |
 |-------------|----------|------|
-| **CI** | push / PR | `cargo check`（Linux）+ `cargo test`（Windows / Linux / macOS） |
-| **Build & Release** | tag `v*` / 手動 | `cargo build --release` → HDiffPatch ツールをダウンロード → パッケージ → GitHub Release に公開 |
+| **CI** | ブランチへの push / `main` 宛ての PR | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo check --all-targets` (Linux), `cargo test` (Windows / Linux / macOS) |
+| **Build & Release** | tag `v*` / 手動 | 3 つの実行ファイルを成果物として保存。`v*` タグの場合のみリリースを公開 |
 
 ### TODO
 
@@ -380,7 +401,7 @@ cargo build --release
 ## 謝辞
 
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) — バイナリ差分・パッチエンジン
-- オリジナルの [binary_patcher](https://github.com/100pangci/binary_patcher) Python プロジェクト
+- オリジナルの [binary_patcher](https://github.com/100pangci/Binary-Patcher) Python プロジェクト
 
 ---
 
